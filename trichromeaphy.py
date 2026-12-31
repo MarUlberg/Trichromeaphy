@@ -5,6 +5,19 @@ import numpy as np
 SATURATION = 1.00
 AUTO_LEVEL_CLIP = 0.15
 
+# True: stack the .r, .g and .b images straight into an RGB image,
+# without the colour correction or saturation below.
+RAW_OUTPUT = False
+
+# Correction for colour filters that let other colours through.
+# Rows are the output R, G, B; columns are the .r, .g, .b captures.
+# Each row adds up to 1 so that greys stay grey.
+COLOR_MATRIX = np.array([
+    [ 0.9, 0.0, 0.1],
+    [-0.4, 0.9, 0.5],
+    [-1.0, 0.8, 1.2],   # removes the red that leaks through the blue filter
+], dtype=np.float32)
+
 # Add decorative frame around 128x112 BMP images
 ADD_FRAME = True
 FRAME_COLOR = "frame-color.png"
@@ -115,8 +128,9 @@ def align(ref,img):
                              warp,
                              cv2.MOTION_TRANSLATION,
                              crit)
+        # Nearest-neighbour keeps the original pixels sharp.
         return cv2.warpAffine(img,warp,(ref.shape[1],ref.shape[0]),
-                              flags=cv2.INTER_LINEAR|cv2.WARP_INVERSE_MAP,
+                              flags=cv2.INTER_NEAREST|cv2.WARP_INVERSE_MAP,
                               borderMode=cv2.BORDER_REFLECT)
     except cv2.error:
         return img
@@ -369,6 +383,11 @@ def autolevel(img):
 
     return cv2.cvtColor(ycc, cv2.COLOR_YCrCb2BGR)
 
+def correct_colors(bgr):
+    rgb = bgr[:, :, ::-1].astype(np.float32) @ COLOR_MATRIX.T
+    rgb = np.round(np.clip(rgb, 0, 255)).astype(np.uint8)
+    return rgb[:, :, ::-1].copy()
+
 def sat(img,f):
     hsv=cv2.cvtColor(img,cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[:,:,1]=np.clip(hsv[:,:,1]*f,0,255)
@@ -466,13 +485,20 @@ def main():
     for k in list(imgs):
         imgs[k] = align(ref, imgs[k])
 
-    bgr = reconstruct(imgs)
+    if {"r", "g", "b"} <= set(imgs):
+        # Regular trichrome: one capture per colour channel.
+        bgr = cv2.merge((imgs["b"], imgs["g"], imgs["r"]))
 
-    if "w" in imgs:
-        bgr = replace_lum(bgr, imgs["w"])
+        if not RAW_OUTPUT:
+            bgr = sat(correct_colors(bgr), SATURATION)
+    else:
+        bgr = reconstruct(imgs)
 
-    bgr = autolevel(bgr)
-    bgr = sat(bgr, SATURATION)
+        if "w" in imgs:
+            bgr = replace_lum(bgr, imgs["w"])
+
+        bgr = autolevel(bgr)
+        bgr = sat(bgr, SATURATION)
 
     supplied = []
 

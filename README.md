@@ -7,6 +7,8 @@ A simple Python utility for reconstructing color images from monochrome RGB expo
 * Drag-and-drop support (Windows)
 * Detects channels from `.r`, `.g`, `.b`, and optional `.l` subextensions
 * Automatic image alignment
+* Simple colour correction for imperfect filters (`COLOR_MATRIX` in the script)
+* Set `RAW_OUTPUT = True` in the script for a plain RGB stack without colour correction
 
 ## Usage
 
@@ -18,7 +20,7 @@ flower.g.jpg
 flower.b.jpg
 ```
 
-Optionally include an unfiltered luminance image:
+Optionally include an unfiltered luminance image (only used when one of `.r`, `.g` or `.b` is missing):
 
 ```
 flower.l.jpg
